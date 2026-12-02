@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gastos · Mis Finanzas (demo)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="style/demo.css">
+</head>
+<body>
+
+<div class="wrapper">
+    <nav class="sidebar p-3" id="sidebar"></nav>
+
+    <main class="main-content">
+        <div class="demo-banner">
+            <i class="bi bi-info-circle-fill"></i>
+            <div><strong>Demo:</strong> puedes agregar, editar y eliminar registros. Todo se guarda en tu navegador.</div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+            <div>
+                <h1 class="mb-1">Gastos</h1>
+                <p class="text-muted mb-0">Dinero que sale de tus finanzas.</p>
+            </div>
+            <button class="btn btn-principal" id="btn-agregar">
+                <i class="bi bi-plus-circle-fill me-2"></i>Agregar gasto
+            </button>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-lg-4">
+                <div class="card py-3 px-4">
+                    <small class="text-muted text-uppercase">Total registrado</small>
+                    <span class="h4 mb-0 text-danger fw-bold" id="total-gastos">$0.00</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h2 class="h5 mb-0">Historial de gastos</h2>
+                <input type="search" class="form-control form-control-sm buscador" id="buscador" placeholder="Buscar por descripción o categoría…">
+            </div>
+
+            <div class="table-responsive">
+                <table class="tabla-finanzas">
+                    <thead>
+                        <tr>
+                            <th>Monto</th>
+                            <th>Categoría</th>
+                            <th>Descripción</th>
+                            <th>Fecha</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabla-gastos"></tbody>
+                </table>
+            </div>
+
+            <nav class="mt-3" id="paginador-gastos"></nav>
+        </div>
+    </main>
+</div>
+
+<!-- Modal agregar / editar -->
+<div class="modal fade" id="modalGasto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="titulo-modal">Agregar gasto</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="form-gasto">
+                <div class="modal-body">
+                    <input type="hidden" id="gasto-id">
+                    <div class="mb-3">
+                        <label for="gasto-monto" class="form-label">Monto</label>
+                        <input type="number" step="0.01" min="0.01" class="form-control" id="gasto-monto" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="gasto-categoria" class="form-label">Categoría</label>
+                        <select class="form-select" id="gasto-categoria" required></select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="gasto-descripcion" class="form-label">Descripción</label>
+                        <input type="text" class="form-control" id="gasto-descripcion" maxlength="120" required>
+                    </div>
+                    <div class="mb-1">
+                        <label for="gasto-fecha" class="form-label">Fecha</label>
+                        <input type="date" class="form-control" id="gasto-fecha" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-principal">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal eliminar -->
+<div class="modal fade" id="modalEliminar" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Eliminar gasto</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0">¿Seguro que quieres eliminar <strong id="eliminar-detalle">este gasto</strong>? Esta acción no se puede deshacer.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-eliminar" id="btn-confirmar-eliminar">Eliminar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/datos.js"></script>
+<script src="js/demo.js"></script>
+<script>
+(function () {
+    if (!Demo.proteger()) return;
+    Demo.montarSidebar("gastos");
+
+    const modalGasto = new bootstrap.Modal(document.getElementById("modalGasto"));
+    const modalEliminar = new bootstrap.Modal(document.getElementById("modalEliminar"));
+    const selectorCategoria = document.getElementById("gasto-categoria");
+    let idEliminar = null;
+
+    function cargarCategorias() {
+        selectorCategoria.innerHTML = Demo.categoriasDe("gasto")
+            .map((c) => `<option value="${c.id}">${Demo.esc(c.nombre)}</option>`)
+            .join("");
+    }
+
+    function ordenados() {
+        return Demo.estado.gastos
+            .slice()
+            .sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : b.id - a.id));
+    }
+
+    const tabla = Demo.tabla({
+        tbody: "#tabla-gastos",
+        paginador: "#paginador-gastos",
+        buscador: "#buscador",
+        columnas: 5,
+        vacio: "Todavía no hay gastos registrados.",
+        datos: ordenados,
+        busca: (m) => `${m.descripcion} ${Demo.catNombre(m.categoria_id)}`,
+        fila: (m) => `
+            <tr>
+                <td class="fw-bold text-danger text-nowrap">${Demo.dinero(m.monto)}</td>
+                <td>${Demo.esc(Demo.catNombre(m.categoria_id))}</td>
+                <td>${Demo.esc(m.descripcion)}</td>
+                <td class="text-nowrap">${Demo.fecha(m.fecha)}</td>
+                <td class="text-nowrap">
+                    <button class="btn btn-modificar btn-sm" data-editar="${m.id}">Modificar</button>
+                    <button class="btn btn-eliminar btn-sm" data-eliminar="${m.id}">Eliminar</button>
+                </td>
+            </tr>`,
+        alPintar: (lista) => {
+            document.getElementById("total-gastos").textContent = Demo.dinero(Demo.sumar(lista));
+        }
+    });
+
+    function refrescar() {
+        cargarCategorias();
+        tabla.refrescar();
+    }
+
+    document.getElementById("btn-agregar").addEventListener("click", () => {
+        cargarCategorias();
+        document.getElementById("titulo-modal").textContent = "Agregar gasto";
+        document.getElementById("gasto-id").value = "";
+        document.getElementById("gasto-monto").value = "";
+        document.getElementById("gasto-descripcion").value = "";
+        document.getElementById("gasto-fecha").value = Demo.hoyISO();
+        modalGasto.show();
+    });
+
+    document.getElementById("tabla-gastos").addEventListener("click", (evento) => {
+        const editar = evento.target.closest("[data-editar]");
+        const eliminar = evento.target.closest("[data-eliminar]");
+
+        if (editar) {
+            const item = Demo.estado.gastos.find((m) => m.id === Number(editar.dataset.editar));
+            if (!item) return;
+            cargarCategorias();
+            document.getElementById("titulo-modal").textContent = "Modificar gasto";
+            document.getElementById("gasto-id").value = item.id;
+            document.getElementById("gasto-monto").value = item.monto;
+            document.getElementById("gasto-categoria").value = item.categoria_id;
+            document.getElementById("gasto-descripcion").value = item.descripcion;
+            document.getElementById("gasto-fecha").value = item.fecha;
+            modalGasto.show();
+        }
+
+        if (eliminar) {
+            const item = Demo.estado.gastos.find((m) => m.id === Number(eliminar.dataset.eliminar));
+            if (!item) return;
+            idEliminar = item.id;
+            document.getElementById("eliminar-detalle").textContent =
+                `${Demo.dinero(item.monto)} · ${item.descripcion}`;
+            modalEliminar.show();
+        }
+    });
+
+    document.getElementById("form-gasto").addEventListener("submit", (evento) => {
+        evento.preventDefault();
+
+        const id = document.getElementById("gasto-id").value;
+        const datos = {
+            categoria_id: Number(document.getElementById("gasto-categoria").value),
+            monto: Number(document.getElementById("gasto-monto").value),
+            descripcion: document.getElementById("gasto-descripcion").value.trim(),
+            fecha: document.getElementById("gasto-fecha").value
+        };
+
+        if (!datos.monto || datos.monto <= 0 || !datos.descripcion || !datos.fecha) {
+            Demo.toast("Revisa el monto, la descripción y la fecha.", "error");
+            return;
+        }
+
+        if (id) {
+            const item = Demo.estado.gastos.find((m) => m.id === Number(id));
+            Object.assign(item, datos);
+            Demo.toast("Gasto actualizado.");
+        } else {
+            Demo.estado.gastos.push({ id: Demo.nuevoId("gastos"), ...datos });
+            Demo.toast("Gasto agregado.");
+        }
+
+        Demo.guardar();
+        modalGasto.hide();
+        refrescar();
+    });
+
+    document.getElementById("btn-confirmar-eliminar").addEventListener("click", () => {
+        const indice = Demo.estado.gastos.findIndex((m) => m.id === idEliminar);
+        if (indice >= 0) {
+            Demo.estado.gastos.splice(indice, 1);
+            Demo.guardar();
+            modalEliminar.hide();
+            refrescar();
+            Demo.toast("Gasto eliminado.", "info");
+        }
+    });
+
+    cargarCategorias();
+})();
+</script>
+</body>
+</html>
